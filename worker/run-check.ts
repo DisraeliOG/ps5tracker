@@ -1,5 +1,5 @@
 import { defaultHttpFetcher, HtmlFetcher, runListingsCheck } from "../src/lib/scrapers/runner";
-import { detectAntiBotHtml } from "../src/lib/scrapers/parser";
+import { detectAntiBotHtml, parseRetailerHtml } from "../src/lib/scrapers/parser";
 import { closeStorage } from "../src/lib/storage";
 
 async function createWorkerFetcher(): Promise<{
@@ -41,15 +41,15 @@ async function createWorkerFetcher(): Promise<{
     };
   }
 
-  const fetcher: HtmlFetcher = async (url) => {
+  const fetcher: HtmlFetcher = async (url, listing) => {
     const firstTry = await defaultHttpFetcher(url).catch(() => null);
-    if (
-      firstTry &&
-      firstTry.status < 400 &&
-      !detectAntiBotHtml(firstTry.html, firstTry.status) &&
-      firstTry.html.includes("application/ld+json")
-    ) {
-      return firstTry;
+    if (firstTry && firstTry.status < 400 && !detectAntiBotHtml(firstTry.html, firstTry.status)) {
+      if (listing) {
+        const parsed = parseRetailerHtml(firstTry.html, listing, firstTry.status);
+        if (parsed.checkStatus === "ok") {
+          return firstTry;
+        }
+      }
     }
 
     if (!browser) {

@@ -4,9 +4,13 @@ import { sendTelegramMessage } from "../notifications/telegram";
 import { sendWebPushBroadcast } from "../notifications/webpush";
 import { getTrackerState, saveTrackerState } from "../storage";
 import { AlertLogEntry, Listing, PriceSnapshot } from "../types";
+import { fetchJumboListing } from "./jumbo";
 import { parseRetailerHtml } from "./parser";
 
-export type HtmlFetcher = (url: string) => Promise<{
+export type HtmlFetcher = (
+  url: string,
+  listing?: Listing
+) => Promise<{
   html: string;
   status: number;
 }>;
@@ -80,8 +84,27 @@ export async function runListingsCheck(options?: {
       }
 
       try {
-        const { html, status } = await fetcher(listing.url);
-        const parsed = parseRetailerHtml(html, listing, status);
+        const jumboDirect =
+          listing.retailerId === "jumbo"
+            ? await fetchJumboListing(listing)
+            : null;
+
+        let parsed;
+        let resolvedUrl = listing.url;
+        let resolvedTitle = listing.title;
+
+        if (jumboDirect) {
+          parsed = jumboDirect;
+          if (jumboDirect.resolvedUrl && !listing.isCustom) {
+            resolvedUrl = jumboDirect.resolvedUrl;
+          }
+          if (jumboDirect.resolvedTitle && !listing.isCustom) {
+            resolvedTitle = jumboDirect.resolvedTitle;
+          }
+        } else {
+          const { html, status } = await fetcher(listing.url, listing);
+          parsed = parseRetailerHtml(html, listing, status);
+        }
 
         if (parsed.checkStatus === "ok") okCount += 1;
         else if (parsed.checkStatus === "manual_required") manualRequiredCount += 1;
@@ -89,6 +112,8 @@ export async function runListingsCheck(options?: {
 
         const nextListing: Listing = {
           ...listing,
+          title: resolvedTitle,
+          url: resolvedUrl,
           priceAed: parsed.priceAed,
           originalPriceAed: parsed.originalPriceAed,
           inStockOnline: parsed.inStockOnline,

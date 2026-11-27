@@ -73,6 +73,29 @@ async function ensurePgSchema(pool: Pool): Promise<void> {
   pgInitialized = true;
 }
 
+function syncBuiltInListings(existing: Listing[], defaults: Listing[]): Listing[] {
+  const defaultMap = new Map(defaults.map((d) => [d.id, d]));
+  const existingIds = new Set(existing.map((e) => e.id));
+
+  const updated = existing.map((item) => {
+    if (item.isCustom) return item;
+    const def = defaultMap.get(item.id);
+    if (!def) return item;
+    // Upgrade legacy category URLs on jumbo to direct SKU pages
+    if (item.retailerId === "jumbo" && item.url.endsWith("/gaming/playstation-5-consoles")) {
+      return { ...item, url: def.url, title: def.title };
+    }
+    return item;
+  });
+
+  for (const def of defaults) {
+    if (!existingIds.has(def.id)) {
+      updated.push(def);
+    }
+  }
+  return updated;
+}
+
 async function readLocalState(): Promise<TrackerDatabaseState> {
   if (memoryFallbackState && process.env.VERCEL === "1") {
     return structuredClone(memoryFallbackState);
@@ -82,7 +105,7 @@ async function readLocalState(): Promise<TrackerDatabaseState> {
     const parsed = JSON.parse(raw) as Partial<TrackerDatabaseState>;
     const defaults = createInitialDatabaseState();
     return {
-      listings: parsed.listings ?? defaults.listings,
+      listings: syncBuiltInListings(parsed.listings ?? defaults.listings, defaults.listings),
       snapshots: parsed.snapshots ?? defaults.snapshots,
       alertRules: parsed.alertRules ?? defaults.alertRules,
       purchases: parsed.purchases ?? defaults.purchases,
@@ -148,7 +171,7 @@ export async function getTrackerState(): Promise<TrackerDatabaseState> {
   );
 
   return {
-    listings: payload.listings ?? defaults.listings,
+    listings: syncBuiltInListings(payload.listings ?? defaults.listings, defaults.listings),
     snapshots: snapshotsRes.rows.map((row) => ({
       id: row.id,
       listingId: row.listing_id,

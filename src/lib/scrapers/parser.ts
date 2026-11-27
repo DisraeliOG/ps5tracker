@@ -75,9 +75,93 @@ function parseNumericPrice(raw: unknown): number | null {
 
 function isReasonablePs5Price(modelId: PS5ModelId, price: number | null): boolean {
   if (price === null) return false;
-  // Filter out accessories/games/controllers (< 900 AED) or bogus large numbers
+  // Filter out accessories/games/controllers (< 1100 AED) or bogus large numbers
   if (modelId === "ps5-pro") return price >= 2100 && price <= 5500;
-  return price >= 1100 && price <= 4500;
+  return price >= 1200 && price <= 4500;
+}
+
+function isPs5ConsoleTitle(title: string, modelId: PS5ModelId): boolean {
+  const lower = title.toLowerCase();
+  const hasPs5 = lower.includes("playstation 5") || lower.includes("playstation®5") || /\bps5\b/.test(lower);
+  if (!hasPs5) return false;
+
+  const looksLikeAccessory =
+    /\b(controller|dualsense|headset|charging|cable|cover|plates|stand|remote|camera|earbud|portal|vr2|wheel|ssd|sandisk|tv|bravia|monitor|chair|bag|skin|fifa|fc\s*2[4567]\s*standard)\b/i.test(
+      lower
+    ) && !/\b(console|edition|slim|pro)\b/i.test(lower);
+
+  if (looksLikeAccessory) return false;
+  if (/\b(portal|vr2|bravia|sandisk|ssd|cover|plates)\b/i.test(lower)) return false;
+
+  if (modelId === "ps5-pro") return /\bpro\b/i.test(lower);
+  if (modelId === "ps5-slim-digital") return /\bdigital\b/i.test(lower) && !/\bpro\b/i.test(lower);
+  if (modelId === "ps5-slim-disc") return !/\bdigital\b/i.test(lower) && !/\bpro\b/i.test(lower);
+  return true;
+}
+
+function extractAmazonSearchMatch(
+  $: cheerio.CheerioAPI,
+  listing: Listing
+): { price: number; title: string; versionType: VersionType } | null {
+  const candidates: Array<{ price: number; title: string; versionType: VersionType }> = [];
+
+  $('[data-component-type="s-search-result"]').each((_, el) => {
+    const title = $(el).find("h2").text().replace(/\s+/g, " ").trim();
+    if (!title || !isPs5ConsoleTitle(title, listing.modelId)) return;
+
+    const wholeRaw = $(el).find(".a-price .a-price-whole").first().text().replace(/[^0-9]/g, "");
+    const price = wholeRaw ? Number(wholeRaw) : null;
+    if (!isReasonablePs5Price(listing.modelId, price)) return;
+
+    candidates.push({
+      price: price!,
+      title,
+      versionType: detectVersionFromText(title, listing.versionType),
+    });
+  });
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => a.price - b.price);
+  return candidates[0];
+}
+
+function extractProductCardMatch(
+  $: cheerio.CheerioAPI,
+  listing: Listing
+): { price: number; title: string } | null {
+  const candidates: Array<{ price: number; title: string }> = [];
+  const selectors = [
+    ".product-item",
+    ".product-card",
+    ".type-product",
+    "[data-testid='product-card']",
+    ".product-tile",
+    "article",
+  ];
+
+  $(selectors.join(", ")).each((_, el) => {
+    const text = $(el).text().replace(/\s+/g, " ").trim();
+    if (!text || text.length > 600) return;
+
+    const title =
+      $(el).find("h2, h3, h4, .product-title, .product-name, a[title]").first().text().trim() ||
+      text.slice(0, 120);
+
+    if (!isPs5ConsoleTitle(title, listing.modelId)) return;
+
+    const priceMatches = [...text.matchAll(/(?:AED|د\.إ)?\s*([1-4],?\d{3})(?:\.\d{2})?/gi)];
+    const validPrices = priceMatches
+      .map((m) => parseNumericPrice(m[1]))
+      .filter((p): p is number => isReasonablePs5Price(listing.modelId, p));
+
+    if (validPrices.length > 0) {
+      candidates.push({ price: Math.min(...validPrices), title });
+    }
+  });
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => a.price - b.price);
+  return candidates[0];
 }
 
 function extractJsonLdProducts($: cheerio.CheerioAPI): Array<{
@@ -196,14 +280,27 @@ export function parseRetailerHtml(
   const pageTitle = $("title").text().trim() || $("h1").first().text().trim();
   const bodyText = $("body").text().replace(/\s+/g, " ").trim();
 
-  // 1. JSON-LD extraction (most reliable across Jumbo, Sharaf DG, Virgin, Emax)
+  // 0. Amazon.ae search results extraction
+  const amazonMatch = extractAmazonSearchMatch($, listing);
+  if (amazonMatch) {
+    return {
+      priceAed: amazonMatch.price,
+      originalPriceAed: listing.originalPriceAed,
+      inStockOnline: true,
+      pickupAvailable: false,
+      pickupMalls: [],
+      versionType: amazonMatch.versionType,
+      checkStatus: "ok",
+      statusMessage: `В наличии на Amazon.ae (${amazonMatch.title.slice(0, 55)})`,
+      detectedTitle: amazonMatch.title,
+    };
+  }
+
+  // 1. JSON-LD extraction (most reliable across product pages)
   const jsonLdProducts = extractJsonLdProducts($);
   const matchedJsonLd = jsonLdProducts.find((p) => {
     if (!p.name) return isReasonablePs5Price(listing.modelId, p.price ?? null);
-    const lower = p.name.toLowerCase();
-    const isConsole = lower.includes("playstation 5") || lower.includes("ps5");
-    const isNotAccessory = !/(controller|dualsense|headset|charging|cable|cover|stand|game)/i.test(lower);
-    return isConsole && isNotAccessory && isReasonablePs5Price(listing.modelId, p.price ?? null);
+    return isPs5ConsoleTitle(p.name, listing.modelId) && isReasonablePs5Price(listing.modelId, p.price ?? null);
   });
 
   // 2. Meta tags extraction
@@ -218,7 +315,10 @@ export function parseRetailerHtml(
     ""
   ).toLowerCase();
 
-  // 3. Fallback AED price regex scan near PS5 console mentions
+  // 3. Category/search product cards extraction (rendered HTML)
+  const cardMatch = extractProductCardMatch($, listing);
+
+  // 4. Fallback AED price regex scan near PS5 console mentions
   let regexPrice: number | null = null;
   const aedMatches = [...bodyText.matchAll(/(?:AED|د\.إ)\s*([1-9],?\d{3}(?:\.\d{2})?)/gi)];
   const candidatePrices = aedMatches
@@ -233,6 +333,7 @@ export function parseRetailerHtml(
       ? matchedJsonLd.price
       : null) ??
     (metaPrice && isReasonablePs5Price(listing.modelId, metaPrice) ? metaPrice : null) ??
+    cardMatch?.price ??
     regexPrice;
 
   const explicitOutOfStock =
@@ -243,6 +344,7 @@ export function parseRetailerHtml(
   const explicitInStock =
     Boolean(matchedJsonLd?.inStock) ||
     metaAvail.includes("instock") ||
+    Boolean(cardMatch) ||
     /(add\s*to\s*cart|add\s*to\s*bag|buy\s*now|in\s*stock)/i.test(bodyText.slice(0, 12000));
 
   const inStockOnline = resolvedPrice !== null ? explicitInStock && !explicitOutOfStock : false;
@@ -259,7 +361,7 @@ export function parseRetailerHtml(
       versionType,
       checkStatus: "manual_required",
       statusMessage: "Страница загрузилась без структурированной цены (возможен JS-рендер) — проверьте по ссылке",
-      detectedTitle: matchedJsonLd?.name || pageTitle || undefined,
+      detectedTitle: matchedJsonLd?.name || cardMatch?.title || pageTitle || undefined,
     };
   }
 
@@ -276,6 +378,6 @@ export function parseRetailerHtml(
         ? "В наличии онлайн и для самовывоза"
         : "В наличии онлайн"
       : "Нет в наличии онлайн",
-    detectedTitle: matchedJsonLd?.name || pageTitle || undefined,
+    detectedTitle: matchedJsonLd?.name || cardMatch?.title || pageTitle || undefined,
   };
 }

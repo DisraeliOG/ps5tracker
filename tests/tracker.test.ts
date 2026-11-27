@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluateAlertRules, formatAlertNotificationText } from "../src/lib/alerts/engine";
 import { calculateNetAfterVat } from "../src/lib/format";
+import { mapJumboProductToScrapeResult } from "../src/lib/scrapers/jumbo";
 import { parseRetailerHtml } from "../src/lib/scrapers/parser";
 import { createInitialAlertRules, createInitialListings, DEFAULT_SETTINGS } from "../src/lib/seed";
 import { Listing } from "../src/lib/types";
@@ -76,6 +77,54 @@ describe("Retailer HTML parser", () => {
     expect(result.priceAed).toBe(2999);
     expect(result.inStockOnline).toBe(true);
     expect(result.versionType).toBe("international");
+  });
+
+  it("extracts cheapest matching console from Amazon.ae search cards and ignores accessories", () => {
+    const html = `
+      <html>
+        <body>
+          <div data-component-type="s-search-result">
+            <h2>DualSense Wireless Controller White</h2>
+            <span class="a-price"><span class="a-price-whole">279</span></span>
+          </div>
+          <div data-component-type="s-search-result">
+            <h2>Sony PlayStation 5 Slim Digital Edition - International Version</h2>
+            <span class="a-price"><span class="a-price-whole">2,449</span></span>
+          </div>
+          <div data-component-type="s-search-result">
+            <h2>Sony PlayStation 5 SLIM Disc - International Version</h2>
+            <span class="a-price"><span class="a-price-whole">2,619</span></span>
+          </div>
+        </body>
+      </html>
+    `;
+    const result = parseRetailerHtml(html, baseListing, 200);
+    expect(result.checkStatus).toBe("ok");
+    expect(result.priceAed).toBe(2619);
+    expect(result.inStockOnline).toBe(true);
+    expect(result.versionType).toBe("international");
+  });
+
+  it("maps Jumbo catalog product response with stock and Click & Collect", () => {
+    const mapped = mapJumboProductToScrapeResult(
+      {
+        name: "Sony PS5 Console Slim - Disc Edition",
+        url_path: "playstation-5-slim-console-disc-edition.html",
+        price: 2099,
+        final_price_incl_tax: 1622,
+        ClickAndCollect: "1",
+        stock: { is_in_stock: true, qty: 4 },
+      },
+      baseListing
+    );
+    expect(mapped.checkStatus).toBe("ok");
+    expect(mapped.priceAed).toBe(1622);
+    expect(mapped.originalPriceAed).toBe(2099);
+    expect(mapped.inStockOnline).toBe(true);
+    expect(mapped.pickupAvailable).toBe(true);
+    expect(mapped.resolvedUrl).toBe(
+      "https://www.jumbo.ae/playstation-5-slim-console-disc-edition.html"
+    );
   });
 });
 
