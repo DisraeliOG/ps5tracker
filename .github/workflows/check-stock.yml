@@ -1,0 +1,42 @@
+name: Check Dubai PS5 Stock & Prices
+
+on:
+  schedule:
+    # Every 15 minutes during Dubai daytime (09:00–00:45 GST = 05:00–20:45 UTC)
+    - cron: "*/15 5-20 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ps5-stock-check
+  cancel-in-progress: true
+
+jobs:
+  check-stock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install project dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium for JS-rendered retailer pages
+        run: npm install --no-save playwright && npx playwright install chromium
+
+      - name: Run PS5 stock & price check
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          USE_PLAYWRIGHT: "true"
+        run: npm run worker:check

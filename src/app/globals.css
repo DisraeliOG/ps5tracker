@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+:root {
+  --bg-primary: #070b14;
+  --bg-card: #0f172a;
+  --bg-elevated: #162036;
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --ps-blue: #0070d1;
+  --dubai-gold: #f5b942;
+}
+
+html,
+body {
+  background-color: var(--bg-primary);
+  color: #f1f5f9;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.safe-pb {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}

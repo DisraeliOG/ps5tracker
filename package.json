@@ -1,0 +1,37 @@
+{
+  "name": "dubai-ps5-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PS5 stock, mall pickup, and price tracker across Dubai electronics retailers (PWA + Telegram + GitHub Actions).",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "worker:check": "tsx worker/run-check.ts",
+    "vapid:generate": "node -e \"const wp=require('web-push'); console.log(JSON.stringify(wp.generateVAPIDKeys(), null, 2))\""
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "lucide-react": "^0.511.0",
+    "next": "^15.3.2",
+    "pg": "^8.16.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^22.15.0",
+    "@types/pg": "^8.11.14",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@types/web-push": "^3.6.4",
+    "tailwindcss": "^4.1.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}
