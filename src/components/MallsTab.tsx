@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, MapPin, Navigation, Store, Train } from "lucide-react";
+import { ExternalLink, MapPin, Navigation, Phone, Store, Train } from "lucide-react";
 import { formatAed } from "@/lib/format";
 import { StateApiResponse } from "./types-client";
 
@@ -117,11 +117,37 @@ export function MallsTab({ data }: MallsTabProps) {
                       </a>
                     ))}
                   </div>
-                  {mallRetailers.some((r) => r.id === "geekay") && (
-                    <p className="mt-2 text-[11px] text-slate-400">
-                      {mallRetailers.find((r) => r.id === "geekay")?.purchaseLimitNote}
-                    </p>
-                  )}
+                  {(() => {
+                    const mallPhones = mallRetailers.flatMap((r) =>
+                      (r.branchPhones ?? []).filter((bp) => bp.mallId === mall.id)
+                    );
+                    if (mallPhones.length === 0) return null;
+                    return (
+                      <div className="mt-2.5 space-y-1.5 rounded-xl border border-slate-800 bg-slate-950/60 p-2.5">
+                        <div className="text-[11px] font-medium text-slate-300">
+                          Позвонить в филиал (уточнить наличие на полке):
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {mallPhones.map((bp) => (
+                            <a
+                              key={`${bp.label}-${bp.phone}`}
+                              href={`tel:${bp.phone}`}
+                              title={bp.locationNote}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-medium text-sky-200 ring-1 ring-sky-500/30 hover:bg-sky-500/25"
+                            >
+                              <Phone className="h-3 w-3 text-sky-400" />
+                              <span>{bp.label}</span>
+                              {bp.locationNote && (
+                                <span className="text-slate-400">
+                                  ({bp.locationNote})
+                                </span>
+                              )}
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 

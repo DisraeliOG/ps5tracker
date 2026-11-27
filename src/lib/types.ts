@@ -14,6 +14,13 @@ export interface PS5Model {
   description: string;
 }
 
+export interface RetailerPhone {
+  mallId: string;
+  label: string;
+  phone: string;
+  locationNote?: string;
+}
+
 export interface Retailer {
   id: string;
   name: string;
@@ -24,6 +31,7 @@ export interface Retailer {
   purchaseLimitNote: string;
   mallIds: string[];
   isOfflineOnly?: boolean;
+  branchPhones?: RetailerPhone[];
 }
 
 export interface DubaiMall {

@@ -154,6 +154,25 @@ export const DUBAI_MALLS: DubaiMall[] = [
 
 export const RETAILERS: Retailer[] = [
   {
+    id: "sony-store",
+    name: "Sony Store (Dubai Mall)",
+    domain: "sonyworld.ae",
+    baseUrl: "https://www.sonyworld.ae",
+    vatRefundPartner: true,
+    defaultVersionType: "uae_official",
+    purchaseLimitNote: "Фирменный бутик Sony (оператор — Jumbo). Часто продают в зале при лимите 1 шт. в руки, даже когда на сайте пусто.",
+    mallIds: ["dubai-mall"],
+    isOfflineOnly: true,
+    branchPhones: [
+      {
+        mallId: "dubai-mall",
+        label: "Sony Store Dubai Mall",
+        phone: "+97143398503",
+        locationNote: "2 этаж, у Fashion Avenue / Parking P7",
+      },
+    ],
+  },
+  {
     id: "jumbo",
     name: "Jumbo Electronics",
     domain: "jumbo.ae",
@@ -162,6 +181,14 @@ export const RETAILERS: Retailer[] = [
     defaultVersionType: "uae_official",
     purchaseLimitNote: "Официальный дистрибьютор Sony в ОАЭ; часто лимит 1 шт./чек при дефиците.",
     mallIds: ["dubai-mall", "mall-of-the-emirates", "deira-city-centre", "mirdif-city-centre", "festival-city"],
+    branchPhones: [
+      {
+        mallId: "dubai-mall",
+        label: "Jumbo Dubai Mall",
+        phone: "+97143253711",
+        locationNote: "2 этаж, у Parking P6 (Fashion Parking)",
+      },
+    ],
   },
   {
     id: "geekay",
@@ -170,8 +197,34 @@ export const RETAILERS: Retailer[] = [
     baseUrl: "https://www.geekay.com",
     vatRefundPartner: true,
     defaultVersionType: "uae_official",
-    purchaseLimitNote: "Крупная игровая сеть в моллах (Dubai Mall: +971 4 330 8066, MOE: +971 56 533 7951, Mirdif: +971 56 533 7953, Deira: +971 4 295 3736).",
+    purchaseLimitNote: "Крупная игровая сеть в моллах; удобно уточнить остаток по телефону до выезда.",
     mallIds: ["dubai-mall", "mall-of-the-emirates", "deira-city-centre", "mirdif-city-centre", "dubai-hills-mall"],
+    branchPhones: [
+      {
+        mallId: "dubai-mall",
+        label: "Geekay Dubai Mall",
+        phone: "+97143308066",
+        locationNote: "2 этаж, у Cinema Parking P7",
+      },
+      {
+        mallId: "mall-of-the-emirates",
+        label: "Geekay MOE",
+        phone: "+971565337951",
+        locationNote: "1 этаж, Shop J03A",
+      },
+      {
+        mallId: "mirdif-city-centre",
+        label: "Geekay Mirdif",
+        phone: "+971565337953",
+        locationNote: "1 этаж, Shop F103",
+      },
+      {
+        mallId: "deira-city-centre",
+        label: "Geekay Deira",
+        phone: "+97142953736",
+        locationNote: "1 этаж, рядом с Carrefour",
+      },
+    ],
   },
   {
     id: "sharafdg",
