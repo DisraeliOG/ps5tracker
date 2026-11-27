@@ -135,6 +135,7 @@ describe("Alert rule engine", () => {
     const nextListing: Listing = {
       ...prevListing,
       priceAed: 1920,
+      checkStatus: "ok",
       inStockOnline: true,
       pickupAvailable: true,
       pickupMalls: ["dubai-mall"],
@@ -148,6 +149,24 @@ describe("Alert rule engine", () => {
     expect(formatted.title).toContain("1,920 AED");
     expect(formatted.telegramHtml).toContain("The Dubai Mall");
     expect(formatted.telegramHtml).toContain("Tax Free");
+  });
+
+  it("does not trigger alerts for listings with null price or unconfirmed status", () => {
+    const rules = createInitialAlertRules();
+    const prevListing = createInitialListings()[0];
+    const unconfirmed: Listing = {
+      ...prevListing,
+      priceAed: null,
+      checkStatus: "manual_required",
+      pickupAvailable: true,
+      pickupMalls: ["dubai-mall"],
+    };
+    const matches = evaluateAlertRules(
+      rules,
+      [unconfirmed],
+      new Map([[prevListing.id, prevListing]])
+    );
+    expect(matches).toHaveLength(0);
   });
 
   it("respects cooldown and does not re-fire unchanged availability", () => {

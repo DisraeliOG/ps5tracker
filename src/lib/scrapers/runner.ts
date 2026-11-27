@@ -2,10 +2,15 @@ import crypto from "node:crypto";
 import { evaluateAlertRules, formatAlertNotificationText } from "../alerts/engine";
 import { sendTelegramMessage } from "../notifications/telegram";
 import { sendWebPushBroadcast } from "../notifications/webpush";
+import { RETAILERS } from "../seed";
 import { getTrackerState, saveTrackerState } from "../storage";
 import { AlertLogEntry, Listing, PriceSnapshot } from "../types";
 import { fetchJumboListing } from "./jumbo";
 import { parseRetailerHtml } from "./parser";
+
+const OFFLINE_RETAILER_IDS = new Set(
+  RETAILERS.filter((r) => r.isOfflineOnly).map((r) => r.id)
+);
 
 export type HtmlFetcher = (
   url: string,
@@ -74,83 +79,83 @@ export async function runListingsCheck(options?: {
   let errorCount = 0;
   const newSnapshots: PriceSnapshot[] = [];
 
-  const updatedListings: Listing[] = await Promise.all(
-    state.listings.map(async (listing) => {
-      if (!targetIds.has(listing.id)) {
-        return listing;
-      }
-      if (listing.retailerId === "offline") {
-        return listing;
-      }
+  const updatedListings: Listing[] = [];
+  for (const listing of state.listings) {
+    if (!targetIds.has(listing.id) || OFFLINE_RETAILER_IDS.has(listing.retailerId)) {
+      updatedListings.push(listing);
+      continue;
+    }
 
-      try {
-        const jumboDirect =
-          listing.retailerId === "jumbo"
-            ? await fetchJumboListing(listing)
-            : null;
+    try {
+      const jumboDirect =
+        listing.retailerId === "jumbo"
+          ? await fetchJumboListing(listing)
+          : null;
 
-        let parsed;
-        let resolvedUrl = listing.url;
-        let resolvedTitle = listing.title;
+      let parsed;
+      let resolvedUrl = listing.url;
+      let resolvedTitle = listing.title;
 
-        if (jumboDirect) {
-          parsed = jumboDirect;
-          if (jumboDirect.resolvedUrl && !listing.isCustom) {
-            resolvedUrl = jumboDirect.resolvedUrl;
-          }
-          if (jumboDirect.resolvedTitle && !listing.isCustom) {
-            resolvedTitle = jumboDirect.resolvedTitle;
-          }
-        } else {
-          const { html, status } = await fetcher(listing.url, listing);
-          parsed = parseRetailerHtml(html, listing, status);
+      if (jumboDirect) {
+        parsed = jumboDirect;
+        if (jumboDirect.resolvedUrl && !listing.isCustom) {
+          resolvedUrl = jumboDirect.resolvedUrl;
         }
-
-        if (parsed.checkStatus === "ok") okCount += 1;
-        else if (parsed.checkStatus === "manual_required") manualRequiredCount += 1;
-        else errorCount += 1;
-
-        const nextListing: Listing = {
-          ...listing,
-          title: resolvedTitle,
-          url: resolvedUrl,
-          priceAed: parsed.priceAed,
-          originalPriceAed: parsed.originalPriceAed,
-          inStockOnline: parsed.inStockOnline,
-          pickupAvailable: parsed.pickupAvailable,
-          pickupMalls: parsed.pickupMalls,
-          versionType: parsed.versionType,
-          checkStatus: parsed.checkStatus,
-          statusMessage: parsed.statusMessage,
-          lastCheckedAt: nowIso,
-        };
-
-        if (parsed.checkStatus === "ok" || parsed.priceAed !== null) {
-          newSnapshots.push({
-            id: crypto.randomUUID(),
-            listingId: listing.id,
-            priceAed: nextListing.priceAed,
-            inStockOnline: nextListing.inStockOnline,
-            pickupAvailable: nextListing.pickupAvailable,
-            checkedAt: nowIso,
-          });
+        if (jumboDirect.resolvedTitle && !listing.isCustom) {
+          resolvedTitle = jumboDirect.resolvedTitle;
         }
-
-        return nextListing;
-      } catch (err) {
-        errorCount += 1;
-        return {
-          ...listing,
-          checkStatus: "error",
-          statusMessage:
-            err instanceof Error
-              ? `Ошибка сети/таймаут (${err.message}) — проверьте вручную`
-              : "Ошибка сети — проверьте вручную",
-          lastCheckedAt: nowIso,
-        };
+      } else {
+        const { html, status } = await fetcher(listing.url, listing);
+        parsed = parseRetailerHtml(html, listing, status);
       }
-    })
-  );
+
+      if (parsed.checkStatus === "ok") okCount += 1;
+      else if (parsed.checkStatus === "manual_required") manualRequiredCount += 1;
+      else errorCount += 1;
+
+      const nextListing: Listing = {
+        ...listing,
+        title: resolvedTitle,
+        url: resolvedUrl,
+        priceAed: parsed.priceAed,
+        originalPriceAed: parsed.originalPriceAed,
+        inStockOnline: parsed.inStockOnline,
+        pickupAvailable: parsed.pickupAvailable,
+        pickupMalls: parsed.pickupMalls,
+        versionType: parsed.versionType,
+        checkStatus: parsed.checkStatus,
+        statusMessage: parsed.statusMessage,
+        lastCheckedAt: nowIso,
+      };
+
+      if (parsed.checkStatus === "ok" || parsed.priceAed !== null) {
+        newSnapshots.push({
+          id: crypto.randomUUID(),
+          listingId: listing.id,
+          priceAed: nextListing.priceAed,
+          inStockOnline: nextListing.inStockOnline,
+          pickupAvailable: nextListing.pickupAvailable,
+          checkedAt: nowIso,
+        });
+      }
+
+      updatedListings.push(nextListing);
+    } catch (err) {
+      errorCount += 1;
+      updatedListings.push({
+        ...listing,
+        checkStatus: "error",
+        statusMessage:
+          err instanceof Error
+            ? `Ошибка сети/таймаут (${err.message}) — проверьте вручную`
+            : "Ошибка сети — проверьте вручную",
+        lastCheckedAt: nowIso,
+      });
+    }
+
+    // Gentle pacing to avoid triggering rate-limit 403/503 bursts
+    await new Promise((r) => setTimeout(r, 200));
+  }
 
   const onlyChecked = updatedListings.filter((l) => targetIds.has(l.id));
   const matches = evaluateAlertRules(state.alertRules, onlyChecked, previousMap, now);
@@ -214,7 +219,7 @@ export async function runListingsCheck(options?: {
   );
 
   return {
-    checkedCount: onlyChecked.filter((l) => l.retailerId !== "offline").length,
+    checkedCount: onlyChecked.filter((l) => !OFFLINE_RETAILER_IDS.has(l.retailerId)).length,
     okCount,
     manualRequiredCount,
     errorCount,

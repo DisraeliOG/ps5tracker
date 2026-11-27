@@ -100,7 +100,7 @@ export function MallsTab({ data }: MallsTabProps) {
                 <div className="mt-3">
                   <div className="mb-1.5 flex items-center gap-1 text-xs text-slate-400">
                     <Store className="h-3.5 w-3.5" />
-                    <span>Сети в этом ТЦ:</span>
+                    <span>Сети и магазины здесь:</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {mallRetailers.map((r) => (
@@ -109,6 +109,7 @@ export function MallsTab({ data }: MallsTabProps) {
                         href={r.baseUrl}
                         target="_blank"
                         rel="noreferrer"
+                        title={r.purchaseLimitNote}
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2 py-1 text-xs text-slate-200 hover:border-sky-500/50 hover:text-white"
                       >
                         <span>{r.name}</span>
@@ -116,6 +117,11 @@ export function MallsTab({ data }: MallsTabProps) {
                       </a>
                     ))}
                   </div>
+                  {mallRetailers.some((r) => r.id === "geekay") && (
+                    <p className="mt-2 text-[11px] text-slate-400">
+                      {mallRetailers.find((r) => r.id === "geekay")?.purchaseLimitNote}
+                    </p>
+                  )}
                 </div>
               </div>
 

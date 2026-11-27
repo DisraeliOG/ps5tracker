@@ -23,6 +23,7 @@ export interface Retailer {
   defaultVersionType: VersionType;
   purchaseLimitNote: string;
   mallIds: string[];
+  isOfflineOnly?: boolean;
 }
 
 export interface DubaiMall {

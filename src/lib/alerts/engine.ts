@@ -18,7 +18,11 @@ export function doesListingMatchRule(
     return { matched: false, reason: "Rule disabled" };
   }
 
-  // Must actually be available either online or pickup
+  // Must actually be confirmed ok with a known price and available either online or pickup
+  if (listing.checkStatus !== "ok" || listing.priceAed === null) {
+    return { matched: false, reason: "Unconfirmed status or missing price" };
+  }
+
   const hasAnyStock = listing.inStockOnline || listing.pickupAvailable;
   if (!hasAnyStock) {
     return { matched: false, reason: "Out of stock" };
