@@ -39,6 +39,14 @@ export function isPostgresConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL?.trim());
 }
 
+export async function closeStorage(): Promise<void> {
+  if (pgPool) {
+    await pgPool.end();
+    pgPool = null;
+    pgInitialized = false;
+  }
+}
+
 async function ensurePgSchema(pool: Pool): Promise<void> {
   if (pgInitialized) return;
   await pool.query(`

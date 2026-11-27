@@ -1,5 +1,6 @@
 import { defaultHttpFetcher, HtmlFetcher, runListingsCheck } from "../src/lib/scrapers/runner";
 import { detectAntiBotHtml } from "../src/lib/scrapers/parser";
+import { closeStorage } from "../src/lib/storage";
 
 async function createWorkerFetcher(): Promise<{
   fetcher: HtmlFetcher;
@@ -93,6 +94,7 @@ async function main() {
     console.log("[worker] Check summary:", JSON.stringify(summary, null, 2));
   } finally {
     await cleanup();
+    await closeStorage();
   }
 }
 
